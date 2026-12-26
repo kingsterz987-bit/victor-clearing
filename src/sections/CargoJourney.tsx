@@ -48,6 +48,7 @@ export function CargoJourney() {
   const routeMarkerRef = useRef<HTMLSpanElement>(null);
   const stepRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const stepLabelRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const activeStepRef = useRef(-1);
   const [reduceMotion, setReduceMotion] = useState(false);
 
   useEffect(() => {
@@ -62,6 +63,7 @@ export function CargoJourney() {
     if (reduceMotion) return;
 
     let frame = 0;
+    let isInView = false;
     const updateJourney = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -75,40 +77,91 @@ export function CargoJourney() {
           ? clamp(-section.getBoundingClientRect().top / travelDistance, 0, 1)
           : 0;
         const stagePosition = progress * (JOURNEY_STAGES.length - 1);
-
-        JOURNEY_STAGES.forEach((_, index) => {
-          const image = imageRefs.current[index];
-          const copy = copyRefs.current[index];
-          if (image) {
-            const stageProgress = index === 0 ? 1 : clamp(stagePosition - (index - 1), 0, 1);
-            image.style.clipPath = index === 0
-              ? "inset(0 0 0 0%)"
-              : `inset(0 0 0 ${100 - stageProgress * 100}%)`;
-            const photo = image.querySelector("picture");
-            if (photo) photo.style.transform = `scale(${1.08 - stageProgress * 0.08})`;
+        const lastStage = JOURNEY_STAGES.length - 1;
+        const currentStep = Math.min(Math.floor(stagePosition), lastStage);
+        const stepProgress = stagePosition - currentStep;
+        const incomingImageIndex = Math.min(currentStep + 1, lastStage);
+        const wipeProgress = currentStep === lastStage
+          ? 1
+          : clamp((stepProgress - 0.18) / 0.6, 0, 1);
+        const incomingImage = imageRefs.current[incomingImageIndex];
+        if (incomingImage) {
+          const incomingPhoto = incomingImage.querySelector("img");
+          if (incomingPhoto && incomingPhoto.loading !== "eager") {
+            incomingPhoto.loading = "eager";
+            incomingPhoto.fetchPriority = "high";
           }
-          if (copy) {
-            copy.style.transform = `translate3d(${(index - stagePosition) * 100}vw, 0, 0)`;
-            copy.setAttribute("aria-hidden", String(Math.abs(index - stagePosition) > 0.5));
+          incomingImage.style.clipPath = `inset(0 0 0 ${100 - wipeProgress * 100}%)`;
+          incomingImage.style.willChange = wipeProgress > 0 && wipeProgress < 1 ? "clip-path" : "auto";
+          const photo = incomingImage.querySelector("picture");
+          if (photo) photo.style.transform = `scale(${1.12 - wipeProgress * 0.12})`;
+        }
+        for (let index = incomingImageIndex + 1; index < JOURNEY_STAGES.length; index += 1) {
+          const laterImage = imageRefs.current[index];
+          if (laterImage && laterImage.style.clipPath !== "inset(0px 0px 0px 100%)") {
+            laterImage.style.clipPath = "inset(0 0 0 100%)";
+            laterImage.style.willChange = "auto";
+            const photo = laterImage.querySelector("picture");
+            if (photo) photo.style.transform = "scale(1.12)";
           }
+        }
 
-          const active = stagePosition >= index - 0.35;
-          stepRefs.current[index]?.classList.toggle("is-active", active);
-          stepLabelRefs.current[index]?.classList.toggle("is-active", active);
-        });
+        const currentCopy = copyRefs.current[currentStep];
+        const incomingCopy = copyRefs.current[incomingImageIndex];
+        const currentOpacity = currentStep === lastStage
+          ? 1
+          : 1 - clamp((stepProgress - 0.78) / 0.12, 0, 1);
+        const incomingOpacity = currentStep === lastStage
+          ? 0
+          : clamp((stepProgress - 0.78) / 0.12, 0, 1);
+        if (currentCopy) {
+          currentCopy.style.opacity = String(currentOpacity);
+          currentCopy.style.transform = `translate3d(0, ${(1 - currentOpacity) * 20}px, 0)`;
+          currentCopy.style.pointerEvents = currentOpacity > 0.5 ? "auto" : "none";
+          currentCopy.setAttribute("aria-hidden", String(currentOpacity <= 0.5));
+        }
+        if (incomingCopy && incomingImageIndex !== currentStep) {
+          incomingCopy.style.opacity = String(incomingOpacity);
+          incomingCopy.style.transform = `translate3d(0, ${(1 - incomingOpacity) * 20}px, 0)`;
+          incomingCopy.style.pointerEvents = incomingOpacity > 0.5 ? "auto" : "none";
+          incomingCopy.setAttribute("aria-hidden", String(incomingOpacity <= 0.5));
+        }
+        for (let index = incomingImageIndex + 1; index < JOURNEY_STAGES.length; index += 1) {
+          const laterCopy = copyRefs.current[index];
+          if (!laterCopy || laterCopy.getAttribute("aria-hidden") === "true") continue;
+          laterCopy.style.opacity = "0";
+          laterCopy.style.transform = "translate3d(0, 20px, 0)";
+          laterCopy.style.pointerEvents = "none";
+          laterCopy.setAttribute("aria-hidden", "true");
+        }
+
+        const activeStep = Math.min(Math.floor(stagePosition + 0.22), lastStage);
+        if (activeStep !== activeStepRef.current) {
+          activeStepRef.current = activeStep;
+          stepRefs.current.forEach((step, index) => step?.classList.toggle("is-active", index <= activeStep));
+          stepLabelRefs.current.forEach((step, index) => step?.classList.toggle("is-active", index <= activeStep));
+        }
 
         routeFill.style.transform = `scaleX(${progress})`;
         routeMarker.style.left = `${progress * 100}%`;
       });
     };
+    const onScroll = () => {
+      if (isInView) updateJourney();
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      isInView = entry.isIntersecting;
+      if (isInView) updateJourney();
+    }, { rootMargin: "10% 0px" });
+    if (sectionRef.current) observer.observe(sectionRef.current);
 
-    updateJourney();
-    window.addEventListener("scroll", updateJourney, { passive: true });
-    window.addEventListener("resize", updateJourney);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", updateJourney);
-      window.removeEventListener("resize", updateJourney);
+      observer.disconnect();
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
     };
   }, [reduceMotion]);
 
@@ -159,12 +212,16 @@ export function CargoJourney() {
             key={stage.title}
             ref={(element) => { imageRefs.current[index] = element; }}
             aria-hidden="true"
-            className="absolute inset-0 will-change-[clip-path]"
-            style={{ clipPath: index === 0 ? "inset(0 0 0 0%)" : "inset(0 0 0 100%)" }}
+            className="absolute inset-0"
+            style={{
+              clipPath: index === 0 ? "inset(0 0 0 0%)" : "inset(0 0 0 100%)",
+              willChange: "auto",
+            }}
           >
             <Img
               name={stage.image}
               alt=""
+              priority={index === 0}
               className="h-full w-full"
               imgClassName="cargo-journey-image object-cover"
               sizes="100vw"
@@ -189,9 +246,11 @@ export function CargoJourney() {
             <div
               key={stage.title}
               ref={(element) => { copyRefs.current[index] = element; }}
-              className="absolute max-w-3xl pr-5 will-change-transform"
+              className="absolute max-w-3xl pr-5"
               style={{
-                transform: `translate3d(${index * 100}vw, 0, 0)`,
+                opacity: index === 0 ? 1 : 0,
+                transform: index === 0 ? "translate3d(0, 0, 0)" : "translate3d(0, 20px, 0)",
+                pointerEvents: index === 0 ? "auto" : "none",
               }}
               aria-hidden={index !== 0}
             >

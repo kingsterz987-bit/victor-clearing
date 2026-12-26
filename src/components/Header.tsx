@@ -35,19 +35,36 @@ export function Header() {
   const { pathname, search, hash } = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onScroll = () => {
+    let frame = 0;
+    let previousScrolled = false;
+    const updateScrollState = () => {
+      frame = 0;
+      const scrollY = window.scrollY;
+      const isScrolled = scrollY > 32;
+      if (isScrolled !== previousScrolled) {
+        previousScrolled = isScrolled;
+        setScrolled(isScrolled);
+      }
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-      setScrolled(window.scrollY > 32);
-      setScrollProgress(maxScroll > 0 ? window.scrollY / maxScroll : 0);
+      if (progressRef.current) {
+        progressRef.current.style.transform = `scaleX(${maxScroll > 0 ? scrollY / maxScroll : 0})`;
+      }
     };
-    onScroll();
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(updateScrollState);
+    };
+    updateScrollState();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
 
   /* Close the mobile menu whenever the route changes. */
@@ -117,7 +134,7 @@ export function Header() {
             >
               <Menu size={21} />
             </button>
-            <div className="absolute inset-x-5 bottom-0 h-px origin-left bg-amber/80" style={{ transform: `scaleX(${scrollProgress})` }} />
+            <div ref={progressRef} className="absolute inset-x-5 bottom-0 h-px origin-left bg-amber/80" />
           </div>
         </div>
 
