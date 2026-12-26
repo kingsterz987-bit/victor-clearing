@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, useState, type TouchEvent as ReactTouchEvent } from "react";
 import { Link } from "@/lib/router";
 import { LOCATIONS, SITE, TESTIMONIAL_SLIDES, mailtoUrl, whatsappUrl } from "@/data/site";
 import { RWA_MARKERS, RWA_PATH, RWA_VIEWBOX } from "@/data/rwanda";
@@ -275,20 +275,22 @@ export function LocationsSection() {
 export function TestimonialsSection() {
   const count = TESTIMONIAL_SLIDES.length;
   const [index, setIndex] = useState(0);
-  const swipeStart = useRef<{ x: number; y: number; pointerId: number } | null>(null);
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
   const go = (next: number) => setIndex((next + count) % count);
-  const startSwipe = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "touch") return;
-    swipeStart.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+  const startSwipe = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    swipeStart.current = { x: touch.clientX, y: touch.clientY };
   };
-  const endSwipe = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const endSwipe = (event: ReactTouchEvent<HTMLDivElement>) => {
     const start = swipeStart.current;
+    const touch = event.changedTouches[0];
     swipeStart.current = null;
-    if (!start || event.pointerId !== start.pointerId) return;
+    if (!start || !touch) return;
 
-    const deltaX = event.clientX - start.x;
-    const deltaY = event.clientY - start.y;
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
     if (Math.abs(deltaY) < 48 || Math.abs(deltaY) <= Math.abs(deltaX) * 1.2) return;
 
     go(index + (deltaY < 0 ? 1 : -1));
@@ -327,9 +329,9 @@ export function TestimonialsSection() {
           <Reveal variant="fade" className="lg:col-span-7">
             <div
               className="glass-light relative h-full touch-pan-x overflow-hidden rounded-[30px] p-6 sm:p-9 lg:p-10"
-              onPointerDown={startSwipe}
-              onPointerUp={endSwipe}
-              onPointerCancel={() => {
+              onTouchStart={startSwipe}
+              onTouchEnd={endSwipe}
+              onTouchCancel={() => {
                 swipeStart.current = null;
               }}
             >
