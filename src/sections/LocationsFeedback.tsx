@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "@/lib/router";
 import { LOCATIONS, SITE, TESTIMONIAL_SLIDES, mailtoUrl, whatsappUrl } from "@/data/site";
 import { RWA_MARKERS, RWA_PATH, RWA_VIEWBOX } from "@/data/rwanda";
@@ -275,8 +275,24 @@ export function LocationsSection() {
 export function TestimonialsSection() {
   const count = TESTIMONIAL_SLIDES.length;
   const [index, setIndex] = useState(0);
+  const swipeStart = useRef<{ x: number; y: number; pointerId: number } | null>(null);
 
   const go = (next: number) => setIndex((next + count) % count);
+  const startSwipe = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    swipeStart.current = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+  };
+  const endSwipe = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || event.pointerId !== start.pointerId) return;
+
+    const deltaX = event.clientX - start.x;
+    const deltaY = event.clientY - start.y;
+    if (Math.abs(deltaY) < 48 || Math.abs(deltaY) <= Math.abs(deltaX) * 1.2) return;
+
+    go(index + (deltaY < 0 ? 1 : -1));
+  };
 
   return (
     <section
@@ -309,7 +325,14 @@ export function TestimonialsSection() {
         <div className="mt-12 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
           {/* Carousel */}
           <Reveal variant="fade" className="lg:col-span-7">
-            <div className="glass-light relative h-full overflow-hidden rounded-[30px] p-6 sm:p-9 lg:p-10">
+            <div
+              className="glass-light relative h-full touch-pan-x overflow-hidden rounded-[30px] p-6 sm:p-9 lg:p-10"
+              onPointerDown={startSwipe}
+              onPointerUp={endSwipe}
+              onPointerCancel={() => {
+                swipeStart.current = null;
+              }}
+            >
               <div className="flex items-center justify-between gap-4">
                 <span className="grid h-12 w-12 place-items-center rounded-[15px] bg-navy text-amber">
                   <Icon name="quote" className="h-5 w-5" />
