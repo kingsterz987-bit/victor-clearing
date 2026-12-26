@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon, Img } from "@/components/primitives";
 
 const JOURNEY_STAGES = [
@@ -49,51 +49,7 @@ export function CargoJourney() {
   const stepRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const stepLabelRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const activeStepRef = useRef(-1);
-  const touchStartRef = useRef<{ x: number; y: number; stagePosition: number } | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
-
-  const startJourneySwipe = (event: ReactTouchEvent<HTMLDivElement>) => {
-    const touch = event.changedTouches[0];
-    const section = sectionRef.current;
-    if (!touch || !section || window.innerWidth >= 1024) return;
-
-    const scrollRange = section.offsetHeight - window.innerHeight;
-    const sectionTop = section.getBoundingClientRect().top + window.scrollY;
-    const progress = scrollRange > 0
-      ? clamp((window.scrollY - sectionTop) / scrollRange, 0, 1)
-      : 0;
-    touchStartRef.current = {
-      x: touch.clientX,
-      y: touch.clientY,
-      stagePosition: progress * (JOURNEY_STAGES.length - 1),
-    };
-  };
-
-  const endJourneySwipe = (event: ReactTouchEvent<HTMLDivElement>) => {
-    const start = touchStartRef.current;
-    const touch = event.changedTouches[0];
-    touchStartRef.current = null;
-    if (!start || !touch) return;
-
-    const deltaX = touch.clientX - start.x;
-    const deltaY = touch.clientY - start.y;
-    if (Math.abs(deltaY) < 56 || Math.abs(deltaY) <= Math.abs(deltaX) * 1.2) return;
-
-    const lastStage = JOURNEY_STAGES.length - 1;
-    const targetStage = deltaY < 0
-      ? Math.min(Math.floor(start.stagePosition) + 1, lastStage)
-      : Math.max(Math.ceil(start.stagePosition) - 1, 0);
-    if (targetStage === start.stagePosition) return;
-
-    const section = sectionRef.current;
-    if (!section) return;
-    const scrollRange = section.offsetHeight - window.innerHeight;
-    const sectionTop = section.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({
-      top: sectionTop + (targetStage / lastStage) * scrollRange,
-      behavior: "smooth",
-    });
-  };
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -116,6 +72,8 @@ export function CargoJourney() {
         const routeMarker = routeMarkerRef.current;
         if (!section || !routeFill || !routeMarker) return;
 
+        const verticalWipe = window.innerWidth < 1024;
+        const hiddenClipPath = verticalWipe ? "inset(100% 0px 0px)" : "inset(0px 0px 0px 100%)";
         const travelDistance = section.offsetHeight - window.innerHeight;
         const progress = travelDistance > 0
           ? clamp(-section.getBoundingClientRect().top / travelDistance, 0, 1)
@@ -135,15 +93,17 @@ export function CargoJourney() {
             incomingPhoto.loading = "eager";
             incomingPhoto.fetchPriority = "high";
           }
-          incomingImage.style.clipPath = `inset(0 0 0 ${100 - wipeProgress * 100}%)`;
+          incomingImage.style.clipPath = verticalWipe
+            ? `inset(${100 - wipeProgress * 100}% 0 0 0)`
+            : `inset(0 0 0 ${100 - wipeProgress * 100}%)`;
           incomingImage.style.willChange = wipeProgress > 0 && wipeProgress < 1 ? "clip-path" : "auto";
           const photo = incomingImage.querySelector("picture");
           if (photo) photo.style.transform = `scale(${1.12 - wipeProgress * 0.12})`;
         }
         for (let index = incomingImageIndex + 1; index < JOURNEY_STAGES.length; index += 1) {
           const laterImage = imageRefs.current[index];
-          if (laterImage && laterImage.style.clipPath !== "inset(0px 0px 0px 100%)") {
-            laterImage.style.clipPath = "inset(0 0 0 100%)";
+          if (laterImage && laterImage.style.clipPath !== hiddenClipPath) {
+            laterImage.style.clipPath = hiddenClipPath;
             laterImage.style.willChange = "auto";
             const photo = laterImage.querySelector("picture");
             if (photo) photo.style.transform = "scale(1.12)";
@@ -152,21 +112,18 @@ export function CargoJourney() {
 
         const currentCopy = copyRefs.current[currentStep];
         const incomingCopy = copyRefs.current[incomingImageIndex];
-        const currentOpacity = currentStep === lastStage
-          ? 1
-          : 1 - clamp((stepProgress - 0.78) / 0.12, 0, 1);
-        const incomingOpacity = currentStep === lastStage
-          ? 0
-          : clamp((stepProgress - 0.78) / 0.12, 0, 1);
+        const showIncomingCopy = currentStep !== lastStage && stepProgress >= 0.78;
+        const currentOpacity = currentStep === lastStage || !showIncomingCopy ? 1 : 0;
+        const incomingOpacity = showIncomingCopy ? 1 : 0;
         if (currentCopy) {
           currentCopy.style.opacity = String(currentOpacity);
-          currentCopy.style.transform = `translate3d(0, ${(1 - currentOpacity) * 20}px, 0)`;
+          currentCopy.style.transform = currentOpacity ? "translate3d(0, 0, 0)" : "translate3d(0, 20px, 0)";
           currentCopy.style.pointerEvents = currentOpacity > 0.5 ? "auto" : "none";
           currentCopy.setAttribute("aria-hidden", String(currentOpacity <= 0.5));
         }
         if (incomingCopy && incomingImageIndex !== currentStep) {
           incomingCopy.style.opacity = String(incomingOpacity);
-          incomingCopy.style.transform = `translate3d(0, ${(1 - incomingOpacity) * 20}px, 0)`;
+          incomingCopy.style.transform = incomingOpacity ? "translate3d(0, 0, 0)" : "translate3d(0, 20px, 0)";
           incomingCopy.style.pointerEvents = incomingOpacity > 0.5 ? "auto" : "none";
           incomingCopy.setAttribute("aria-hidden", String(incomingOpacity <= 0.5));
         }
@@ -250,14 +207,7 @@ export function CargoJourney() {
       aria-label="Scroll through the four cargo journey stages"
       className="relative h-[320vh] bg-navy-deep"
     >
-      <div
-        className="sticky top-0 h-[100svh] min-h-[600px] touch-pan-x overflow-hidden"
-        onTouchStart={startJourneySwipe}
-        onTouchEnd={endJourneySwipe}
-        onTouchCancel={() => {
-          touchStartRef.current = null;
-        }}
-      >
+      <div className="sticky top-0 h-[100svh] min-h-[600px] overflow-hidden">
         {JOURNEY_STAGES.map((stage, index) => (
           <div
             key={stage.title}
