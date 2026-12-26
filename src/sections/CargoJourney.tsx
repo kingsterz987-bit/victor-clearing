@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from "react";
 import { Icon, Img } from "@/components/primitives";
 
 const JOURNEY_STAGES = [
@@ -49,7 +49,51 @@ export function CargoJourney() {
   const stepRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const stepLabelRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const activeStepRef = useRef(-1);
+  const touchStartRef = useRef<{ x: number; y: number; stagePosition: number } | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
+
+  const startJourneySwipe = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const touch = event.changedTouches[0];
+    const section = sectionRef.current;
+    if (!touch || !section || window.innerWidth >= 1024) return;
+
+    const scrollRange = section.offsetHeight - window.innerHeight;
+    const sectionTop = section.getBoundingClientRect().top + window.scrollY;
+    const progress = scrollRange > 0
+      ? clamp((window.scrollY - sectionTop) / scrollRange, 0, 1)
+      : 0;
+    touchStartRef.current = {
+      x: touch.clientX,
+      y: touch.clientY,
+      stagePosition: progress * (JOURNEY_STAGES.length - 1),
+    };
+  };
+
+  const endJourneySwipe = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    const touch = event.changedTouches[0];
+    touchStartRef.current = null;
+    if (!start || !touch) return;
+
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    if (Math.abs(deltaY) < 56 || Math.abs(deltaY) <= Math.abs(deltaX) * 1.2) return;
+
+    const lastStage = JOURNEY_STAGES.length - 1;
+    const targetStage = deltaY < 0
+      ? Math.min(Math.floor(start.stagePosition) + 1, lastStage)
+      : Math.max(Math.ceil(start.stagePosition) - 1, 0);
+    if (targetStage === start.stagePosition) return;
+
+    const section = sectionRef.current;
+    if (!section) return;
+    const scrollRange = section.offsetHeight - window.innerHeight;
+    const sectionTop = section.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({
+      top: sectionTop + (targetStage / lastStage) * scrollRange,
+      behavior: "smooth",
+    });
+  };
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -206,7 +250,14 @@ export function CargoJourney() {
       aria-label="Scroll through the four cargo journey stages"
       className="relative h-[320vh] bg-navy-deep"
     >
-      <div className="sticky top-0 h-[100svh] min-h-[600px] overflow-hidden">
+      <div
+        className="sticky top-0 h-[100svh] min-h-[600px] touch-pan-x overflow-hidden"
+        onTouchStart={startJourneySwipe}
+        onTouchEnd={endJourneySwipe}
+        onTouchCancel={() => {
+          touchStartRef.current = null;
+        }}
+      >
         {JOURNEY_STAGES.map((stage, index) => (
           <div
             key={stage.title}
