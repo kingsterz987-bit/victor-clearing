@@ -306,7 +306,7 @@ export function TestimonialsSection() {
           </Reveal>
         </div>
 
-        <div className="mt-12 grid gap-5 lg:grid-cols-12 lg:gap-6">
+        <div className="mt-12 grid grid-cols-1 gap-5 lg:grid-cols-12 lg:gap-6">
           {/* Carousel */}
           <Reveal variant="fade" className="lg:col-span-7">
             <div className="glass-light relative h-full overflow-hidden rounded-[30px] p-6 sm:p-9 lg:p-10">
@@ -346,7 +346,7 @@ export function TestimonialsSection() {
                 </div>
               </div>
 
-              <div className="mt-8 flex items-center justify-between gap-4 border-t border-navy/8 pt-6">
+              <div className="mt-8 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-4 border-t border-navy/8 pt-6 sm:flex sm:justify-between sm:gap-4">
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"
@@ -366,7 +366,11 @@ export function TestimonialsSection() {
                   </button>
                 </div>
 
-                <div role="group" aria-label="Choose a customer review" className="flex items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Choose a customer review"
+                  className="col-span-2 row-start-2 flex items-center justify-self-center gap-2 sm:col-span-1 sm:row-auto sm:justify-self-auto"
+                >
                   {TESTIMONIAL_SLIDES.map((slide, slideIndex) => (
                     <button
                       key={slide.title}
@@ -384,7 +388,7 @@ export function TestimonialsSection() {
 
                 <p
                   aria-hidden="true"
-                  className="font-display text-[12px] font-bold tracking-[0.18em] text-navy/40"
+                  className="col-start-2 row-start-1 justify-self-end font-display text-[12px] font-bold tracking-[0.18em] text-navy/40 sm:col-start-auto sm:row-start-auto sm:justify-self-auto"
                 >
                   0{index + 1} / 0{count}
                 </p>
